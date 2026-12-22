@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 env:
   VERSION: ${{ github.ref_name }}
@@ -57,3 +58,6 @@ jobs:
         with:
           artifacts: "dist/*.zip, dist/*.exe"
           allowUpdates: true
+          # keep the release notes written by release-please
+          omitBodyDuringUpdate: true
+          omitNameDuringUpdate: true
