@@ -25,10 +25,10 @@ jobs:
           echo "VERSION_POETRY=${VERSION#v}" >> $GITHUB_ENV
         shell: bash
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
           python-version: 3.10.x
 
