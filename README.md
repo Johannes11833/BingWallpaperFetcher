@@ -9,7 +9,7 @@ A small CLI that downloads the Bing wallpaper of the day and sets it as your des
 [![PyPI - Version](https://img.shields.io/pypi/v/wallpaper-fetcher?logo=pypi&logoColor=white)](https://pypi.org/project/wallpaper-fetcher/)
 [![Python versions](https://img.shields.io/pypi/pyversions/wallpaper-fetcher?logo=python&logoColor=white)](https://pypi.org/project/wallpaper-fetcher/)
 [![GitHub release](https://img.shields.io/github/v/release/Johannes11833/BingWallpaperFetcher?logo=github)](https://github.com/Johannes11833/BingWallpaperFetcher/releases/latest)
-[![License](https://img.shields.io/pypi/l/wallpaper-fetcher)](https://pypi.org/project/wallpaper-fetcher/)
+[![License](https://img.shields.io/github/license/Johannes11833/BingWallpaperFetcher)](LICENSE)
 
 </div>
 
