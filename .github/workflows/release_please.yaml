@@ -1,0 +1,31 @@
+name: Release Please
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+
+      # Tags created with GITHUB_TOKEN don't trigger `on: push: tags` workflows,
+      # but workflow_dispatch does. Dispatching on the tag ref keeps
+      # github.ref_name == the tag, so both workflows work unchanged.
+      - name: Build executables and publish to PyPI
+        if: ${{ steps.release.outputs.release_created }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          gh workflow run build_executables.yaml --ref "$TAG"
+          gh workflow run publish_pypi.yaml --ref "$TAG"
