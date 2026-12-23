@@ -455,7 +455,7 @@ def cli():
         log.info(
             f"Wallpaper rotator is enabled with update_interval set to {args.update_interval}s."
         )
-        wallpaper_rotator.launch(args.update_interval, caption=caption)
+        wallpaper_rotator.launch(args.update_interval, DATA_DIR, caption=caption)
     elif not args.download:
         set_latest_wallpaper(
             wallpaper=walls[0] if walls else None,

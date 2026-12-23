@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="res/app.png" alt="Wallpaper Fetcher logo" width="120">
+<img src="https://raw.githubusercontent.com/Johannes11833/BingWallpaperFetcher/main/res/app.png" alt="Wallpaper Fetcher logo" width="120">
 
 # Wallpaper Fetcher
 
@@ -9,7 +9,7 @@ A small CLI that downloads the Bing wallpaper of the day and sets it as your des
 [![PyPI - Version](https://img.shields.io/pypi/v/wallpaper-fetcher?logo=pypi&logoColor=white)](https://pypi.org/project/wallpaper-fetcher/)
 [![Python versions](https://img.shields.io/pypi/pyversions/wallpaper-fetcher?logo=python&logoColor=white)](https://pypi.org/project/wallpaper-fetcher/)
 [![GitHub release](https://img.shields.io/github/v/release/Johannes11833/BingWallpaperFetcher?logo=github)](https://github.com/Johannes11833/BingWallpaperFetcher/releases/latest)
-[![License](https://img.shields.io/github/license/Johannes11833/BingWallpaperFetcher)](LICENSE)
+[![License](https://img.shields.io/github/license/Johannes11833/BingWallpaperFetcher)](https://github.com/Johannes11833/BingWallpaperFetcher/blob/main/LICENSE)
 
 </div>
 
@@ -54,4 +54,4 @@ To enable autostart, use `--enable-auto` and to disable it use `--disable-auto`:
 
 
 ## Credits
-- The source code in [set_wallpaper.py](wallpaper_fetcher/set_wallpaper.py) was copied from the [Textual Paint](https://github.com/1j01/textual-paint) project licensed under the [MIT License](https://github.com/1j01/textual-paint?tab=MIT-1-ov-file).
+- The source code in [set_wallpaper.py](https://github.com/Johannes11833/BingWallpaperFetcher/blob/main/wallpaper_fetcher/set_wallpaper.py) was copied from the [Textual Paint](https://github.com/1j01/textual-paint) project licensed under the [MIT License](https://github.com/1j01/textual-paint?tab=MIT-1-ov-file).

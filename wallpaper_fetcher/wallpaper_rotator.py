@@ -4,8 +4,9 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-from wallpaper_fetcher import DATA_DIR, PID_FILE
+from wallpaper_fetcher import PID_FILE
 from wallpaper_fetcher.autostart import OperatingSystem, get_os
 from wallpaper_fetcher.caption import make_captioned
 from wallpaper_fetcher.logger import log
@@ -37,7 +38,8 @@ def stop_running_instance() -> bool:
         return success
 
 
-def launch(update_interval: int, caption: str | None = None):
+def launch(update_interval: int, folder: Path, caption: str | None = None):
+    """Rotate through the wallpapers in ``folder`` until stopped."""
     stop_running_instance()
 
     pid_current = os.getpid()
@@ -47,16 +49,23 @@ def launch(update_interval: int, caption: str | None = None):
         # make pid file hidden on windows
         subprocess.check_call(["attrib", "+H", PID_FILE.absolute()])
 
-    rotate_wallpapers(update_interval, caption=caption)
+    rotate_wallpapers(update_interval, folder, caption=caption)
 
 
-def rotate_wallpapers(update_interval: int, caption: str | None = None):
-    paths = [
-        file for file in DATA_DIR.iterdir() if file.is_file() and file.suffix == ".jpg"
-    ]
+def rotate_wallpapers(update_interval: int, folder: Path, caption: str | None = None):
+    paths = (
+        [file for file in folder.iterdir() if file.is_file() and file.suffix == ".jpg"]
+        if folder.is_dir()
+        else []
+    )
+    if not paths:
+        # nothing to rotate; without this the loop below would spin forever
+        log.error(f'No wallpapers found in "{folder}", stopping the rotation.')
+        PID_FILE.unlink(missing_ok=True)
+        return
     random.shuffle(paths)
 
-    log.debug(f'{len(paths)} wallpapers were found in "{DATA_DIR}"')
+    log.debug(f'{len(paths)} wallpapers were found in "{folder}"')
 
     try:
         while True:
