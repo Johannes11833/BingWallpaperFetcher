@@ -3,6 +3,7 @@ from datetime import datetime
 import json
 import logging
 from pathlib import Path
+import random
 import re
 import subprocess
 import time
@@ -154,6 +155,36 @@ def get_current_wallpaper_locally(DATA_DIR: Path) -> Optional[Path]:
             return file
 
 
+def pick_random_wallpaper() -> Optional[WallPaper]:
+    """Pick a random wallpaper that was already downloaded to DATA_DIR."""
+    paths = (
+        [f for f in DATA_DIR.iterdir() if f.is_file() and f.suffix == ".jpg"]
+        if DATA_DIR.is_dir()
+        else []
+    )
+    if not paths:
+        log.error(f'No downloaded wallpapers found in "{DATA_DIR}".')
+        return None
+
+    path = random.choice(paths)
+    json_path = get_json_path(path)
+    if json_path.is_file():
+        wallpaper = WallPaper.from_json(json.loads(json_path.read_text()), path=path)
+        ensure_metadata(path, wallpaper.title, wallpaper.copyright)
+    else:
+        wallpaper = WallPaper(
+            title=path.stem,
+            url="",
+            startdate=0,
+            enddate=0,
+            copyright="",
+            raw={},
+            path=path,
+        )
+    log.debug(f"Picked {wallpaper.pretty_print()} at random out of {len(paths)}.")
+    return wallpaper
+
+
 def set_latest_wallpaper(
     wallpaper: WallPaper,
     caption: bool = False,
@@ -225,6 +256,13 @@ def cli():
         "-c",
         "--caption",
         help="Show the title and copyright as a small caption on the displayed wallpaper. The photo in the wallpaper folder never gets a caption; it always contains them as metadata",
+        action="store_true",
+        default=False,
+    )
+
+    parser.add_argument(
+        "--random",
+        help="Set a random wallpaper out of the ones already downloaded, without downloading a new one",
         action="store_true",
         default=False,
     )
@@ -315,6 +353,9 @@ def cli():
 
     args = parser.parse_args()
 
+    if args.random and (args.download or args.update):
+        parser.error("--random can't be combined with --download or --update")
+
     if args.version:
         print(VERSION)
         return
@@ -354,6 +395,10 @@ def cli():
             print("Running instance stopped.")
         else:
             print("No running instance found.")
+        return
+
+    if args.random:
+        set_latest_wallpaper(pick_random_wallpaper(), caption=args.caption)
         return
 
     walls = download_wallpapers(
