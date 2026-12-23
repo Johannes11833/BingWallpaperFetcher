@@ -10,9 +10,10 @@ visible on the main screen, plus the same metadata as the original.
 """
 
 import json
+import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from wallpaper_fetcher.fonts import load_font
 from wallpaper_fetcher.logger import log
@@ -23,10 +24,17 @@ from wallpaper_fetcher.wallpaper import get_json_path
 CAPTION_FOLDER = ".captioned"
 _OUTPUT_NAMES = ("wallpaper-a.jpg", "wallpaper-b.jpg")
 
-# RGBA text colors on the dark caption background, brightest = most important
-_TITLE_COLOR = (255, 255, 255, 235)
-_LOCATION_COLOR = (255, 255, 255, 195)
+# RGBA text colors on the caption background, brightest = most important
+_TITLE_COLOR = (255, 255, 255, 240)
+_LOCATION_COLOR = (255, 255, 255, 200)
 _CREDIT_COLOR = (255, 255, 255, 140)
+# font sizes relative to the location line
+_TITLE_SCALE = 1.3
+_CREDIT_SCALE = 0.85
+# longest line, relative to the screen's shorter side; longer text gets "…"
+_MAX_LINE_WIDTH = 0.32
+# a long location wraps onto this many lines before it gets "…"
+_LOCATION_MAX_LINES = 2
 
 # Without a known screen size, keep the caption visible on any screen shape
 # from 4:3 up to 21:9 ultrawide.
@@ -118,12 +126,15 @@ def draw_caption(
     """Draw a small caption in the bottom-right corner of ``area``
     (left, top, right, bottom), by default the whole image:
 
-                   Title
+                  **Title**
                 Location
                 © Credit
 
-    Each line is a bit dimmer than the one above it, as it's less important.
-    Empty lines are left out.
+    The title is bold and larger, the credit smaller and dimmest. A long
+    location wraps onto a second line; anything still too long ends in "…". The box
+    behind the text is frosted glass: the photo is blurred and darkened
+    there, so the text stays readable on busy photos. Empty lines are left
+    out.
     """
     area_left, area_top, area_right, area_bottom = area or (0, 0, *image.size)
     width, height = area_right - area_left, area_bottom - area_top
@@ -131,51 +142,99 @@ def draw_caption(
     unit = min(width, height)
 
     location, credit = split_copyright(copyright)
-    lines = [
-        (text, fill)
-        for text, fill in [
-            (title, _TITLE_COLOR),
-            (location, _LOCATION_COLOR),
-            (credit, _CREDIT_COLOR),
+    # text, font scale, bold, color, max lines (the location may wrap)
+    specs = [
+        spec
+        for spec in [
+            (title, _TITLE_SCALE, True, _TITLE_COLOR, 1),
+            (location, 1.0, False, _LOCATION_COLOR, _LOCATION_MAX_LINES),
+            (credit, _CREDIT_SCALE, False, _CREDIT_COLOR, 1),
         ]
-        if text
+        if spec[0]
     ]
-    if not lines:
+    if not specs:
         return image
 
-    # a system font that has every character, "…" included for shortened lines
-    font = load_font(
-        "".join(text for text, _ in lines) + "…", size=max(10, round(unit * 0.0115))
-    )
+    # system fonts that have every character, "…" included for shortened lines
+    all_text = "".join(text for text, *_ in specs) + "…"
+    base_size = unit * 0.0115
     padding_x = round(unit * 0.011)
-    padding_y = round(unit * 0.006)
+    padding_y = round(unit * 0.007)
     line_gap = round(unit * 0.002)
     # same distance to the right and bottom edge of the screen
     margin = round(unit * 0.015)
+    max_text_width = min(width - 2 * margin - 2 * padding_x, unit * _MAX_LINE_WIDTH)
 
-    max_text_width = width - 2 * margin - 2 * padding_x
-    lines = [(_fit(text, font, max_text_width), fill) for text, fill in lines]
-    line_height = sum(font.getmetrics())
-    text_width = max(font.getlength(text) for text, _ in lines)
+    lines = []
+    for text, scale, bold, fill, max_lines in specs:
+        font = load_font(all_text, size=max(10, round(base_size * scale)), bold=bold)
+        for part in _wrap(text, font, max_text_width, max_lines):
+            lines.append((part, font, fill))
+    line_heights = [sum(font.getmetrics()) for _, font, _ in lines]
+    text_width = max(font.getlength(text) for text, font, _ in lines)
 
     right = area_right - margin
     bottom = area_bottom - margin
     left = right - text_width - 2 * padding_x
-    top = bottom - len(lines) * line_height - (len(lines) - 1) * line_gap - 2 * padding_y
+    top = bottom - sum(line_heights) - (len(lines) - 1) * line_gap - 2 * padding_y
+    box = tuple(round(v) for v in (left, top, right, bottom))
     # fully round ends for a single line, softer corners for more
-    radius = (bottom - top) / 2 if len(lines) == 1 else line_height * 0.6
+    radius = round(
+        (bottom - top) / 2 if len(lines) == 1 else line_heights[-1] * 0.6
+    )
+
+    # frosted glass: blur only the area of the box (plus a margin, so the blur
+    # doesn't pull in the box's own edges), then darken it slightly
+    result = image.convert("RGBA")
+    blur = unit * 0.012
+    pad = round(blur * 3)
+    region = (
+        max(0, box[0] - pad),
+        max(0, box[1] - pad),
+        min(image.width, box[2] + pad),
+        min(image.height, box[3] + pad),
+    )
+    blurred = result.crop(region).filter(ImageFilter.GaussianBlur(blur))
+    mask = Image.new("L", blurred.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (box[0] - region[0], box[1] - region[1], box[2] - region[0], box[3] - region[1]),
+        radius=radius,
+        fill=255,
+    )
+    result.paste(blurred, region[:2], mask)
 
     overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-    draw.rounded_rectangle(
-        (left, top, right, bottom), radius=radius, fill=(0, 0, 0, 105)
-    )
+    draw.rounded_rectangle(box, radius=radius, fill=(0, 0, 0, 90))
     y = top + padding_y
-    for text, fill in lines:
+    for (text, font, fill), line_height in zip(lines, line_heights):
         draw.text((right - padding_x, y), text, font=font, fill=fill, anchor="ra")
         y += line_height + line_gap
 
-    return Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB")
+    return Image.alpha_composite(result, overlay).convert("RGB")
+
+
+def _wrap(
+    text: str, font: ImageFont.FreeTypeFont, max_width: float, max_lines: int
+) -> list[str]:
+    """Break text into at most max_lines lines that fit into max_width,
+    between words where possible. The last line gets an ellipsis if text is
+    left over."""
+    # text without spaces (e.g. Japanese) can break between any characters
+    tokens = re.findall(r"\S+\s*", text) if " " in text else list(text)
+    lines = []
+    while tokens and len(lines) < max_lines - 1:
+        line = ""
+        while tokens and font.getlength((line + tokens[0]).rstrip()) <= max_width:
+            line += tokens.pop(0)
+        if not line:
+            # a single word that is too long by itself: let _fit shorten it
+            break
+        lines.append(line.rstrip())
+    rest = "".join(tokens).strip()
+    if rest:
+        lines.append(_fit(rest, font, max_width))
+    return lines
 
 
 def _fit(text: str, font: ImageFont.FreeTypeFont, max_width: float) -> str:

@@ -19,15 +19,29 @@ from wallpaper_fetcher.logger import log
 FontPath = tuple[str, int]  # font file and face index (for .ttc collections)
 
 
-def load_font(text: str, size: int) -> ImageFont.FreeTypeFont:
-    """Return a font of the given size that can display ``text``."""
-    found = find_font(_charset(text))
-    if found:
+def load_font(text: str, size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
+    """Return a font of the given size that can display ``text``.
+
+    If no bold variant is found, the regular font is used instead.
+    """
+    chars = _charset(text)
+    weights = [True, False] if bold else [False]
+    for found in (find_font(chars, weight) for weight in weights):
+        if not found:
+            continue
         path, index = found
         try:
-            return ImageFont.truetype(path, size, index=index)
+            font = ImageFont.truetype(path, size, index=index)
         except OSError as e:
             log.debug(f'Could not load font "{path}": {e}')
+            continue
+        if bold and path.endswith("SFNS.ttf"):
+            # the macOS system font is a variable font with all weights in one file
+            try:
+                font.set_variation_by_name("Bold")
+            except (OSError, ValueError):
+                pass
+        return font
     return ImageFont.load_default(size=size)
 
 
@@ -37,26 +51,27 @@ def _charset(text: str) -> str:
 
 
 @cache
-def find_font(chars: str) -> FontPath | None:
+def find_font(chars: str, bold: bool = False) -> FontPath | None:
     try:
         if sys.platform == "win32":
-            found = _windows(chars)
+            found = _windows(chars, bold)
         elif sys.platform == "darwin":
-            found = _mac(chars)
+            found = _mac(chars, bold)
         else:
-            found = _linux(chars)
+            found = _linux(chars, bold)
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         log.debug(f"Font lookup failed: {e}")
         found = None
-    log.debug(f"Caption font: {found[0] if found else 'built-in'}")
+    log.debug(f"Caption font{' (bold)' if bold else ''}: {found[0] if found else 'none'}")
     return found
 
 
-def _linux(chars: str) -> FontPath | None:
+def _linux(chars: str, bold: bool) -> FontPath | None:
     # ask fontconfig for a sans-serif font covering all characters
     charset = " ".join(f"{ord(c):x}" for c in chars)
+    weight = ":weight=bold" if bold else ""
     output = subprocess.run(
-        ["fc-match", "-f", "%{file}\t%{index}", f"sans-serif:charset={charset}"],
+        ["fc-match", "-f", "%{file}\t%{index}", f"sans-serif{weight}:charset={charset}"],
         capture_output=True,
         text=True,
         timeout=5,
@@ -67,20 +82,22 @@ def _linux(chars: str) -> FontPath | None:
     return None
 
 
-def _windows(chars: str) -> FontPath | None:
+def _windows(chars: str, bold: bool) -> FontPath | None:
     fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
     if _has_hangul(chars):
-        names = ["malgun.ttf"]
+        names = ["malgunbd.ttf"] if bold else ["malgun.ttf"]
     elif _has_kana(chars):
-        names = ["YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"]
+        names = ["YuGothB.ttc", "meiryob.ttc"] if bold else ["YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"]
     elif _has_han(chars):
-        names = ["msyh.ttc", "simsun.ttc"]
+        names = ["msyhbd.ttc"] if bold else ["msyh.ttc", "simsun.ttc"]
     else:
-        names = ["segoeui.ttf", "arial.ttf"]
+        names = ["segoeuib.ttf", "arialbd.ttf"] if bold else ["segoeui.ttf", "arial.ttf"]
     return _first_existing(fonts / name for name in names)
 
 
-def _mac(chars: str) -> FontPath | None:
+def _mac(chars: str, bold: bool) -> FontPath | None:
+    # bold: the Latin system font is variable (see load_font); for CJK the
+    # regular face is used
     fonts = Path("/System/Library/Fonts")
     if _has_hangul(chars):
         candidates = [fonts / "AppleSDGothicNeo.ttc"]
