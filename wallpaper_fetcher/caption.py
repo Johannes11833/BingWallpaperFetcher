@@ -4,9 +4,9 @@ The caption is drawn onto a fresh copy of the photo each time the wallpaper is
 set, so the photos in the wallpaper folder never get a caption. The copy is
 written to ``.captioned/`` in that folder, alternating between two file names:
 some desktops (GNOME, macOS) don't reload the wallpaper if its path stays the
-same. Each copy gets a small "title · © credit" caption with the location below
-it, in the bottom-right corner of the part of the image that is visible on the
-main screen, plus the same metadata as the original.
+same. Each copy gets a small caption with the title, location and © credit,
+one per line, in the bottom-right corner of the part of the image that is
+visible on the main screen, plus the same metadata as the original.
 """
 
 import json
@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from wallpaper_fetcher.fonts import load_font
 from wallpaper_fetcher.logger import log
 from wallpaper_fetcher.metadata import build_exif, build_xmp, split_copyright
 from wallpaper_fetcher.screen import get_screen_size
@@ -21,6 +22,11 @@ from wallpaper_fetcher.wallpaper import get_json_path
 
 CAPTION_FOLDER = ".captioned"
 _OUTPUT_NAMES = ("wallpaper-a.jpg", "wallpaper-b.jpg")
+
+# RGBA text colors on the dark caption background, brightest = most important
+_TITLE_COLOR = (255, 255, 255, 235)
+_LOCATION_COLOR = (255, 255, 255, 195)
+_CREDIT_COLOR = (255, 255, 255, 140)
 
 # Without a known screen size, keep the caption visible on any screen shape
 # from 4:3 up to 21:9 ultrawide.
@@ -112,10 +118,12 @@ def draw_caption(
     """Draw a small caption in the bottom-right corner of ``area``
     (left, top, right, bottom), by default the whole image:
 
-        Title  ·  © Credit
-              Location
+                   Title
+                Location
+                © Credit
 
-    The location line is dimmer and left out if the copyright text has none.
+    Each line is a bit dimmer than the one above it, as it's less important.
+    Empty lines are left out.
     """
     area_left, area_top, area_right, area_bottom = area or (0, 0, *image.size)
     width, height = area_right - area_left, area_bottom - area_top
@@ -123,20 +131,22 @@ def draw_caption(
     unit = min(width, height)
 
     location, credit = split_copyright(copyright)
-    first_line = "  ·  ".join(part for part in (title, credit or location) if part)
     lines = [
         (text, fill)
         for text, fill in [
-            (first_line, (255, 255, 255, 225)),
-            # without a separate credit, the location is already on the first line
-            (location if credit else "", (255, 255, 255, 190)),
+            (title, _TITLE_COLOR),
+            (location, _LOCATION_COLOR),
+            (credit, _CREDIT_COLOR),
         ]
         if text
     ]
     if not lines:
         return image
 
-    font = ImageFont.load_default(size=max(10, round(unit * 0.0115)))
+    # a system font that has every character, "…" included for shortened lines
+    font = load_font(
+        "".join(text for text, _ in lines) + "…", size=max(10, round(unit * 0.0115))
+    )
     padding_x = round(unit * 0.011)
     padding_y = round(unit * 0.006)
     line_gap = round(unit * 0.002)
@@ -152,7 +162,7 @@ def draw_caption(
     bottom = area_bottom - margin
     left = right - text_width - 2 * padding_x
     top = bottom - len(lines) * line_height - (len(lines) - 1) * line_gap - 2 * padding_y
-    # fully round ends for a single line, softer corners for two
+    # fully round ends for a single line, softer corners for more
     radius = (bottom - top) / 2 if len(lines) == 1 else line_height * 0.6
 
     overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
