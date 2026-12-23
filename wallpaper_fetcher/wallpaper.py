@@ -1,6 +1,16 @@
 from pathlib import Path
 from typing import Dict
 
+from wallpaper_fetcher import METADATA_FOLDER
+
+
+def get_json_path(jpeg_path: Path) -> Path | None:
+    if not jpeg_path:
+        return None
+
+    path = jpeg_path.parent / METADATA_FOLDER / f"{jpeg_path.stem}.json"
+    return path
+
 
 class WallPaper:
     def __init__(
