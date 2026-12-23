@@ -7,6 +7,7 @@ import time
 
 from wallpaper_fetcher import DATA_DIR, PID_FILE
 from wallpaper_fetcher.autostart import OperatingSystem, get_os
+from wallpaper_fetcher.caption import make_captioned
 from wallpaper_fetcher.logger import log
 from wallpaper_fetcher.set_wallpaper import set_wallpaper
 
@@ -36,7 +37,7 @@ def stop_running_instance() -> bool:
         return success
 
 
-def launch(update_interval: int):
+def launch(update_interval: int, caption: bool = False):
     stop_running_instance()
 
     pid_current = os.getpid()
@@ -46,10 +47,10 @@ def launch(update_interval: int):
         # make pid file hidden on windows
         subprocess.check_call(["attrib", "+H", PID_FILE.absolute()])
 
-    rotate_wallpapers(update_interval)
+    rotate_wallpapers(update_interval, caption=caption)
 
 
-def rotate_wallpapers(update_interval: int):
+def rotate_wallpapers(update_interval: int, caption: bool = False):
     paths = [
         file for file in DATA_DIR.iterdir() if file.is_file() and file.suffix == ".jpg"
     ]
@@ -60,6 +61,8 @@ def rotate_wallpapers(update_interval: int):
     try:
         while True:
             for path in paths:
+                if caption:
+                    path = make_captioned(path)
                 if set_wallpaper(path):
                     log.info(f"Successfully updated the wallpaper to {path}")
                 else:

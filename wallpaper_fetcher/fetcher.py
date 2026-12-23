@@ -20,7 +20,9 @@ from wallpaper_fetcher.autostart import (
     set_auto_start,
 )
 from wallpaper_fetcher.logger import log
-from wallpaper_fetcher.wallpaper import WallPaper
+from wallpaper_fetcher.caption import make_captioned
+from wallpaper_fetcher.metadata import ensure_metadata
+from wallpaper_fetcher.wallpaper import WallPaper, get_json_path
 
 
 # list according to https://github.com/TimothyYe/bing-wallpaper
@@ -71,14 +73,6 @@ def fetch_wallpaper_metadata(
         retry_counter += 1
 
 
-def get_json_path(jpeg_path: Path) -> Path | None:
-    if not jpeg_path:
-        return None
-
-    path = jpeg_path.parent / METADATA_FOLDER / f"{jpeg_path.stem}.json"
-    return path
-
-
 def download_wallpapers(
     n: int = 1,
     locale: str = "en-US",
@@ -94,6 +88,7 @@ def download_wallpapers(
         if path and json_path:
             walls = [WallPaper.from_json(json.loads(json_path.read_text()), path=path)]
             log.debug(f'Found latest wallpaper locally at "{path}"')
+            ensure_metadata(path, walls[0].title, walls[0].copyright)
             return walls
 
     walls = fetch_wallpaper_metadata(locale, n=n)
@@ -136,7 +131,14 @@ def download_wallpapers(
         log.info(f'Downloaded {downloads} new wallpaper(s) to "{DATA_DIR}"')
 
     # drop all wallpapers that failed to download
-    return [w for w in walls if w.path]
+    walls = [w for w in walls if w.path]
+
+    # store title and copyright in the image files themselves
+    # (also adds them to wallpapers downloaded by older versions)
+    for wallpaper in walls:
+        ensure_metadata(wallpaper.path, wallpaper.title, wallpaper.copyright)
+
+    return walls
 
 
 def get_current_wallpaper_locally(DATA_DIR: Path) -> Optional[Path]:
@@ -154,9 +156,13 @@ def get_current_wallpaper_locally(DATA_DIR: Path) -> Optional[Path]:
 
 def set_latest_wallpaper(
     wallpaper: WallPaper,
+    caption: bool = False,
 ):
     if wallpaper and wallpaper.path:
-        success = set_wallpaper(wallpaper.path)
+        path = wallpaper.path
+        if caption:
+            path = make_captioned(path, wallpaper.title, wallpaper.copyright)
+        success = set_wallpaper(path)
         log.info(f"Successfully updated the wallpaper to {wallpaper.pretty_print()}")
         if not success:
             log.error("Failed to set the wallpaper as background.")
@@ -213,6 +219,14 @@ def cli():
         "--output",
         help="Output directory where the wallpapers should be saved",
         default=None,
+    )
+
+    parser.add_argument(
+        "-c",
+        "--caption",
+        help="Show the title and copyright as a small caption on the displayed wallpaper. The photo in the wallpaper folder never gets a caption; it always contains them as metadata",
+        action="store_true",
+        default=False,
     )
 
     parser.add_argument(
@@ -370,10 +384,11 @@ def cli():
         log.info(
             f"Wallpaper rotator is enabled with update_interval set to {args.update_interval}s."
         )
-        wallpaper_rotator.launch(args.update_interval)
+        wallpaper_rotator.launch(args.update_interval, caption=args.caption)
     elif not args.download:
         set_latest_wallpaper(
             wallpaper=walls[0] if walls else None,
+            caption=args.caption,
         )
     else:
         log.debug("Background was not updated as --download mode is active.")
