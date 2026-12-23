@@ -23,6 +23,12 @@ from wallpaper_fetcher.screen import Insets, get_screen_size, get_work_area_inse
 from wallpaper_fetcher.wallpaper import get_json_path
 
 CAPTION_FOLDER = ".captioned"
+POSITIONS = ("bottom-right", "bottom-left", "top-right", "top-left")
+DEFAULT_POSITION = "bottom-right"
+# two-letter short forms: br, bl, tr, tl
+POSITION_ALIASES = {
+    "".join(part[0] for part in position.split("-")): position for position in POSITIONS
+}
 _OUTPUT_NAMES = ("wallpaper-a.jpg", "wallpaper-b.jpg")
 
 # RGBA text colors on the caption background, brightest = most important
@@ -89,6 +95,7 @@ def make_captioned(
     path: Path,
     title: str | None = None,
     copyright: str | None = None,
+    position: str = DEFAULT_POSITION,
 ) -> Path:
     """Draw the caption onto a copy of ``path`` and return the copy's path.
 
@@ -114,6 +121,7 @@ def make_captioned(
                 title,
                 copyright,
                 area=free_area(image.size),
+                position=position,
             )
         captioned.save(
             out,
@@ -146,9 +154,11 @@ def draw_caption(
     title: str,
     copyright: str,
     area: tuple[float, float, float, float] | None = None,
+    position: str = DEFAULT_POSITION,
 ) -> Image.Image:
-    """Draw a small caption in the bottom-right corner of ``area``
-    (left, top, right, bottom), by default the whole image:
+    """Draw a small caption in a corner of ``area`` (left, top, right,
+    bottom), by default the whole image. ``position`` is one of POSITIONS;
+    the text is aligned to the side of that corner. Bottom-right:
 
                   **Title**
                 Location
@@ -197,10 +207,21 @@ def draw_caption(
     line_heights = [sum(font.getmetrics()) for _, font, _ in lines]
     text_width = max(font.getlength(text) for text, font, _ in lines)
 
-    right = area_right - margin
-    bottom = area_bottom - margin
-    left = right - text_width - 2 * padding_x
-    top = bottom - sum(line_heights) - (len(lines) - 1) * line_gap - 2 * padding_y
+    box_width = text_width + 2 * padding_x
+    box_height = sum(line_heights) + (len(lines) - 1) * line_gap + 2 * padding_y
+    vertical, horizontal = position.split("-")
+    if horizontal == "right":
+        right = area_right - margin
+        left = right - box_width
+    else:
+        left = area_left + margin
+        right = left + box_width
+    if vertical == "bottom":
+        bottom = area_bottom - margin
+        top = bottom - box_height
+    else:
+        top = area_top + margin
+        bottom = top + box_height
     box = tuple(round(v) for v in (left, top, right, bottom))
     # fully round ends for a single line, softer corners for more
     radius = round(
@@ -232,7 +253,10 @@ def draw_caption(
     draw.rounded_rectangle(box, radius=radius, fill=(0, 0, 0, 90))
     y = top + padding_y
     for (text, font, fill), line_height in zip(lines, line_heights):
-        draw.text((right - padding_x, y), text, font=font, fill=fill, anchor="ra")
+        if horizontal == "right":
+            draw.text((right - padding_x, y), text, font=font, fill=fill, anchor="ra")
+        else:
+            draw.text((left + padding_x, y), text, font=font, fill=fill, anchor="la")
         y += line_height + line_gap
 
     return Image.alpha_composite(result, overlay).convert("RGB")

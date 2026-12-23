@@ -29,6 +29,8 @@ options:
   -l, --locale LOCALE   The market to use (default: en-US)
   -o, --output OUTPUT   Output directory where the wallpapers should be saved (default: None)
   -c, --caption         Show the title and copyright as a small caption on the displayed wallpaper. The photo in the wallpaper folder never gets a caption; it always contains them as metadata (default: False)
+  --caption-position POSITION
+                        Corner of the screen for the caption: bottom-right (br), bottom-left (bl), top-right (tr), top-left (tl) (default: bottom-right). Implies --caption
   --random              Set a random wallpaper out of the ones already downloaded, without downloading a new one (default: False)
   -u, --update          Automatically update the wallpaper every x seconds (default: False)
   -i, --update-interval UPDATE_INTERVAL

@@ -37,7 +37,7 @@ def stop_running_instance() -> bool:
         return success
 
 
-def launch(update_interval: int, caption: bool = False):
+def launch(update_interval: int, caption: str | None = None):
     stop_running_instance()
 
     pid_current = os.getpid()
@@ -50,7 +50,7 @@ def launch(update_interval: int, caption: bool = False):
     rotate_wallpapers(update_interval, caption=caption)
 
 
-def rotate_wallpapers(update_interval: int, caption: bool = False):
+def rotate_wallpapers(update_interval: int, caption: str | None = None):
     paths = [
         file for file in DATA_DIR.iterdir() if file.is_file() and file.suffix == ".jpg"
     ]
@@ -62,7 +62,7 @@ def rotate_wallpapers(update_interval: int, caption: bool = False):
         while True:
             for path in paths:
                 if caption:
-                    path = make_captioned(path)
+                    path = make_captioned(path, position=caption)
                 if set_wallpaper(path):
                     log.info(f"Successfully updated the wallpaper to {path}")
                 else:

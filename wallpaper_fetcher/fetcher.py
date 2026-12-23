@@ -21,7 +21,12 @@ from wallpaper_fetcher.autostart import (
     set_auto_start,
 )
 from wallpaper_fetcher.logger import log
-from wallpaper_fetcher.caption import make_captioned
+from wallpaper_fetcher.caption import (
+    DEFAULT_POSITION,
+    POSITION_ALIASES,
+    POSITIONS,
+    make_captioned,
+)
 from wallpaper_fetcher.metadata import ensure_metadata
 from wallpaper_fetcher.wallpaper import WallPaper, get_json_path
 
@@ -187,12 +192,16 @@ def pick_random_wallpaper() -> Optional[WallPaper]:
 
 def set_latest_wallpaper(
     wallpaper: WallPaper,
-    caption: bool = False,
+    caption: str | None = None,
 ):
+    """Set the wallpaper; ``caption`` is the caption's position, or None for
+    no caption."""
     if wallpaper and wallpaper.path:
         path = wallpaper.path
         if caption:
-            path = make_captioned(path, wallpaper.title, wallpaper.copyright)
+            path = make_captioned(
+                path, wallpaper.title, wallpaper.copyright, position=caption
+            )
         success = set_wallpaper(path)
         log.info(f"Successfully updated the wallpaper to {wallpaper.pretty_print()}")
         if not success:
@@ -258,6 +267,19 @@ def cli():
         help="Show the title and copyright as a small caption on the displayed wallpaper. The photo in the wallpaper folder never gets a caption; it always contains them as metadata",
         action="store_true",
         default=False,
+    )
+
+    parser.add_argument(
+        "--caption-position",
+        help="Corner of the screen for the caption: "
+        + ", ".join(f"{name} ({alias})" for alias, name in POSITION_ALIASES.items())
+        + f" (default: {DEFAULT_POSITION}). Implies --caption",
+        metavar="POSITION",
+        # accept the short forms, then check against the full names
+        type=lambda value: POSITION_ALIASES.get(value.lower(), value.lower()),
+        choices=POSITIONS,
+        # not set unless given, so the help shows the real default above
+        default=argparse.SUPPRESS,
     )
 
     parser.add_argument(
@@ -356,6 +378,10 @@ def cli():
     if args.random and (args.download or args.update):
         parser.error("--random can't be combined with --download or --update")
 
+    # where to show the caption, or None for no caption
+    position = getattr(args, "caption_position", None)
+    caption = position or DEFAULT_POSITION if args.caption or position else None
+
     if args.version:
         print(VERSION)
         return
@@ -398,7 +424,7 @@ def cli():
         return
 
     if args.random:
-        set_latest_wallpaper(pick_random_wallpaper(), caption=args.caption)
+        set_latest_wallpaper(pick_random_wallpaper(), caption=caption)
         return
 
     walls = download_wallpapers(
@@ -429,11 +455,11 @@ def cli():
         log.info(
             f"Wallpaper rotator is enabled with update_interval set to {args.update_interval}s."
         )
-        wallpaper_rotator.launch(args.update_interval, caption=args.caption)
+        wallpaper_rotator.launch(args.update_interval, caption=caption)
     elif not args.download:
         set_latest_wallpaper(
             wallpaper=walls[0] if walls else None,
-            caption=args.caption,
+            caption=caption,
         )
     else:
         log.debug("Background was not updated as --download mode is active.")
