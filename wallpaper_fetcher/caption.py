@@ -6,7 +6,8 @@ written to ``.captioned/`` in that folder, alternating between two file names:
 some desktops (GNOME, macOS) don't reload the wallpaper if its path stays the
 same. Each copy gets a small caption with the title, location and © credit,
 one per line, in the bottom-right corner of the part of the image that is
-visible on the main screen, plus the same metadata as the original.
+visible on the main screen and not covered by a taskbar or dock, plus the
+same metadata as the original.
 """
 
 import json
@@ -18,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from wallpaper_fetcher.fonts import load_font
 from wallpaper_fetcher.logger import log
 from wallpaper_fetcher.metadata import build_exif, build_xmp, split_copyright
-from wallpaper_fetcher.screen import get_screen_size
+from wallpaper_fetcher.screen import Insets, get_screen_size, get_work_area_insets
 from wallpaper_fetcher.wallpaper import get_json_path
 
 CAPTION_FOLDER = ".captioned"
@@ -61,6 +62,29 @@ def visible_area(
     return left, top, right, bottom
 
 
+def free_area(size: tuple[int, int]) -> tuple[float, float, float, float]:
+    """Part of the image that is visible on the main screen and not covered
+    by taskbars, docks or panels (as far as they can be detected)."""
+    screen = get_screen_size()
+    area = visible_area(size, screen)
+    insets = get_work_area_insets() if screen else None
+    return shrink(area, insets) if insets else area
+
+
+def shrink(
+    area: tuple[float, float, float, float], insets: Insets
+) -> tuple[float, float, float, float]:
+    """Cut the given fractions (left, top, right, bottom) off an area."""
+    left, top, right, bottom = area
+    width, height = right - left, bottom - top
+    return (
+        left + width * insets[0],
+        top + height * insets[1],
+        right - width * insets[2],
+        bottom - height * insets[3],
+    )
+
+
 def make_captioned(
     path: Path,
     title: str | None = None,
@@ -89,7 +113,7 @@ def make_captioned(
                 image.convert("RGB"),
                 title,
                 copyright,
-                area=visible_area(image.size, get_screen_size()),
+                area=free_area(image.size),
             )
         captioned.save(
             out,
